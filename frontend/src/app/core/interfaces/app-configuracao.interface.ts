@@ -3,4 +3,7 @@ export interface AppConfig {
   version: string;
   apiVersion: string;
   environment: string;
+  sentryDsn?: string;
+  posthogKey?: string;
+  posthogHost?: string;
 }

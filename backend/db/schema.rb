@@ -10,9 +10,10 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_03_09_004054) do
+ActiveRecord::Schema[8.0].define(version: 2026_03_11_013747) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+  enable_extension "pg_stat_statements"
 
   create_table "banimento_ips", force: :cascade do |t|
     t.string "ip", null: false

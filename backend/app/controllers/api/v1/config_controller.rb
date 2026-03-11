@@ -7,7 +7,10 @@ class Api::V1::ConfigController < ApplicationController
       app_name: Rails.application.class.module_parent_name,
       version: Version.to_s,
       api_version: Version.api_version,
-      environment: Rails.env
+      environment: Rails.env,
+      sentry_dsn: ENV["SENTRY_DSN_FRONTEND"],
+      posthog_key: ENV["POSTHOG_KEY"],
+      posthog_host: ENV["POSTHOG_HOST"]
     }
 
     render_json_success(template: nil, data: config)

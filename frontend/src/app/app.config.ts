@@ -1,28 +1,31 @@
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
 import {
   APP_INITIALIZER,
   ApplicationConfig,
+  ErrorHandler,
   inject,
+  LOCALE_ID,
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection,
-  LOCALE_ID,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { registerLocaleData } from '@angular/common';
-import localePt from '@angular/common/locales/pt';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
+import { erroInterceptor } from '@core/interceptores/erro.interceptor';
+import { authInterceptor } from '@core/interceptors/auth.interceptor';
+import { ConfiguracaoService } from '@core/servicos/configuracao.service';
+import { PosthogService } from '@core/servicos/posthog.service';
+import { SimbolosService } from '@core/servicos/simbolos.service';
 import { definePreset } from '@primeuix/themes';
 import Aura from '@primeuix/themes/aura';
+import * as Sentry from '@sentry/angular';
 import { pt_BR } from 'primelocale/js/pt_BR.js';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 import { DialogService } from 'primeng/dynamicdialog';
 import { routes } from './app.routes';
-import { erroInterceptor } from '@core/interceptores/erro.interceptor';
-import { authInterceptor } from '@core/interceptors/auth.interceptor';
-import { ConfiguracaoService } from '@core/servicos/configuracao.service';
-import { SimbolosService } from '@core/servicos/simbolos.service';
 
 registerLocaleData(localePt, 'pt-BR');
 
@@ -53,17 +56,45 @@ export const appConfig: ApplicationConfig = {
     { provide: LOCALE_ID, useValue: 'pt-BR' },
     ConfiguracaoService,
     SimbolosService,
+    PosthogService,
     {
       provide: APP_INITIALIZER,
       useFactory: () => {
         const config = inject(ConfiguracaoService);
         const simbolos = inject(SimbolosService);
+        const posthog = inject(PosthogService);
+        const router = inject(Router);
+
         return async () => {
           await config.carregar();
           await simbolos.carregarSimbolos();
+
+          const configVal = config.valor;
+          if (configVal?.sentryDsn) {
+            Sentry.init({
+              dsn: configVal.sentryDsn,
+              integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
+              tracesSampleRate: 1.0,
+              replaysSessionSampleRate: 0.1,
+              replaysOnErrorSampleRate: 1.0,
+              environment: configVal.environment,
+            });
+          }
+
+          posthog.init();
         };
       },
       multi: true,
+    },
+    {
+      provide: ErrorHandler,
+      useValue: Sentry.createErrorHandler({
+        showDialog: false,
+      }),
+    },
+    {
+      provide: Sentry.TraceService,
+      deps: [Router],
     },
     provideAnimationsAsync(),
     providePrimeNG({
