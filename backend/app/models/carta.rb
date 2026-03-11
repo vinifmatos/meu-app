@@ -1,4 +1,6 @@
 class Carta < ApplicationRecord
+  include CartaExibicao
+
   has_many :deck_cartas, dependent: :destroy
   has_many :decks, through: :deck_cartas
   has_many :faces, class_name: :FaceCarta, dependent: :destroy, inverse_of: :carta
@@ -70,17 +72,5 @@ class Carta < ApplicationRecord
 
       FaceCarta.upsert_all(faces_attributes, unique_by: [ :carta_id, :face, :illustration_id ]) if faces_attributes.any?
     end
-  end
-
-  def nome_exibicao
-    printed_name || name
-  end
-
-  def tipo_exibicao
-    printed_type_line || type_line
-  end
-
-  def texto_exibicao
-    printed_text || oracle_text
   end
 end

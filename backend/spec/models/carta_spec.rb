@@ -1,7 +1,30 @@
 require 'rails_helper'
-
 RSpec.describe Carta, type: :model do
+  describe "métodos de exibição" do
+    let(:carta) { build(:carta, name: "Counterspell", printed_name: "Anular", type_line: "Instant", printed_type_line: "Mágica Instantânea", oracle_text: "Counter target spell.", printed_text: "Anule a mágica alvo.") }
+
+    it "retorna nome_exibicao corretamente" do
+      expect(carta.nome_exibicao).to eq("Anular")
+      carta.printed_name = nil
+      expect(carta.nome_exibicao).to eq("Counterspell")
+    end
+
+    it "retorna tipo_exibicao corretamente" do
+      expect(carta.tipo_exibicao).to eq("Mágica Instantânea")
+      carta.printed_type_line = nil
+      expect(carta.tipo_exibicao).to eq("Instant")
+    end
+
+    it "retorna texto_exibicao corretamente" do
+      expect(carta.texto_exibicao).to eq("Anule a mágica alvo.")
+      carta.printed_text = nil
+      expect(carta.texto_exibicao).to eq("Counter target spell.")
+    end
+  end
+
   describe '.import_from_scryfall' do
+...
+
     let(:data) do
       [
         {

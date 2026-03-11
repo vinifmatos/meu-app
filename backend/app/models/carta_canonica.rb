@@ -1,6 +1,9 @@
 class CartaCanonica < ApplicationRecord
+  include CartaExibicao
+
   self.table_name = "cartas_canonicas"
   self.primary_key = "id"
+...
 
   # Como é uma view, marcamos como readonly para evitar tentativas acidentais de escrita
   def readonly?
