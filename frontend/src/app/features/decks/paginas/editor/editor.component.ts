@@ -2,21 +2,17 @@ import { CommonModule, NgOptimizedImage } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
-  effect,
-  HostListener,
   inject,
   OnDestroy,
   OnInit,
   signal,
+  HostListener,
 } from '@angular/core';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Carta } from '@core/interfaces/cartas.interface';
-import { Deck, DeckCarta, FormatoDeck } from '@core/interfaces/decks.interface';
+import { FormatoDeck } from '@core/interfaces/decks.interface';
 import { SimbolosPipe } from '@core/pipes/simbolos.pipe';
-import { AuthService } from '@core/servicos/auth.service';
-import { DecksValidadorService } from '@core/servicos/decks-validador.service';
 import { DecksService } from '@core/servicos/decks.service';
 import { CartasService, FiltrosCarta } from '@features/cartas/servicos/cartas.service';
 import { ConfirmationService, MessageService } from 'primeng/api';
@@ -33,10 +29,12 @@ import { ToggleButtonModule } from 'primeng/togglebutton';
 import { TooltipModule } from 'primeng/tooltip';
 import { debounceTime, distinctUntilChanged, Subject, takeUntil } from 'rxjs';
 import { PreviewCartaComponent } from './preview-carta.component';
+import { EditorDeckStore } from '../../servicos/editor-deck.store';
 
 @Component({
   selector: 'app-editor-deck',
   standalone: true,
+  providers: [EditorDeckStore],
   imports: [
     CommonModule,
     NgOptimizedImage,
@@ -60,7 +58,7 @@ import { PreviewCartaComponent } from './preview-carta.component';
   template: `
     <p-confirmdialog></p-confirmdialog>
     <div class="container mx-auto p-4 max-w-7xl">
-      @if (deck(); as d) {
+      @if (store.deck(); as d) {
         <!-- Cabeçalho do Editor -->
         <div
           class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 bg-surface p-6 rounded-xl border border-surface shadow-sm"
@@ -78,34 +76,34 @@ import { PreviewCartaComponent } from './preview-carta.component';
           </div>
 
           <div class="flex gap-2 pl-12 md:pl-0">
-            @if (hasChanges()) {
+            @if (store.hasChanges()) {
               <p-button
                 label="Salvar Alterações"
                 icon="pi pi-save"
                 (click)="salvar()"
-                [loading]="salvando()"
+                [loading]="store.salvando()"
               ></p-button>
             }
-            @if (validacao().valido) {
+            @if (store.validacao().valido) {
               <p-message severity="success" text="Deck Válido"></p-message>
             } @else {
               <p-button
-                label="Erros ({{ validacao().erros.length }})"
+                label="Erros ({{ store.validacao().erros.length }})"
                 severity="danger"
                 icon="pi pi-exclamation-triangle"
-                (click)="exibirErros.set(!exibirErros())"
+                (click)="store.exibirErros.set(!store.exibirErros())"
               ></p-button>
             }
           </div>
         </div>
 
-        @if (exibirErros() && !validacao().valido) {
+        @if (store.exibirErros() && !store.validacao().valido) {
           <div class="mb-6">
             <p-message severity="error">
               <div class="flex flex-col gap-2">
-                <h3 class="font-bold">O Deck não atendes as regras do formato:</h3>
+                <h3 class="font-bold">O Deck não atende as regras do formato:</h3>
                 <ul class="list-disc pl-5">
-                  @for (erro of validacao().erros; track $index) {
+                  @for (erro of store.validacao().erros; track $index) {
                     <li>{{ erro }}</li>
                   }
                 </ul>
@@ -156,7 +154,6 @@ import { PreviewCartaComponent } from './preview-carta.component';
                         [multiple]="true"
                         (ngModelChange)="onFiltroChange()"
                         styleClass="p-selectbutton-sm justify-between flex"
-                        data-test-id="filtro-cores"
                       >
                         <ng-template #item let-item>
                           <div [innerHTML]="'{' + item.value + '}' | simbolos"></div>
@@ -173,7 +170,6 @@ import { PreviewCartaComponent } from './preview-carta.component';
                         offIcon="pi pi-filter"
                         (ngModelChange)="onFiltroChange()"
                         styleClass="w-full p-button-sm mt-1"
-                        data-test-id="toggle-identidade"
                       ></p-toggleButton>
                     }
                   </div>
@@ -215,19 +211,17 @@ import { PreviewCartaComponent } from './preview-carta.component';
                             size="small"
                             [text]="true"
                             pTooltip="Comandante"
-                            (click)="adicionarAoDeckLocal(c, true)"
+                            (click)="store.adicionarCarta(c, true)"
                             styleClass="group-hover:text-color-emphasis"
-                            data-test-id="btn-adicionar-comandante"
                           ></p-button>
                         }
                         <p-button
                           icon="pi pi-plus"
                           size="small"
                           [text]="true"
-                          (click)="adicionarAoDeckLocal(c)"
-                          [disabled]="!podeAdicionar(c)"
+                          (click)="store.adicionarCarta(c)"
+                          [disabled]="!store.podeAdicionar(c)"
                           styleClass="group-hover:text-color-emphasis"
-                          data-test-id="btn-adicionar-carta"
                         ></p-button>
                       </div>
                     </div>
@@ -243,7 +237,7 @@ import { PreviewCartaComponent } from './preview-carta.component';
 
           <!-- Coluna da Direita: Lista do Deck -->
           <div class="lg:col-span-8 flex flex-col gap-6">
-            @for (cat of categorias(); track cat.titulo) {
+            @for (cat of store.categorias(); track cat.titulo) {
               @if (cat.cartas.length > 0) {
                 <div class="bg-surface rounded-xl border border-surface overflow-hidden shadow-sm">
                   <div
@@ -302,8 +296,8 @@ import { PreviewCartaComponent } from './preview-carta.component';
                               icon="pi pi-plus"
                               size="small"
                               [text]="true"
-                              (click)="adicionarAoDeckLocal(item.carta, item.ehComandante)"
-                              [disabled]="!podeAdicionar(item.carta, item.ehComandante)"
+                              (click)="store.adicionarCarta(item.carta, item.ehComandante)"
+                              [disabled]="!store.podeAdicionar(item.carta, item.ehComandante)"
                               styleClass="group-hover:text-color-emphasis"
                             ></p-button>
                             <p-button
@@ -311,7 +305,7 @@ import { PreviewCartaComponent } from './preview-carta.component';
                               size="small"
                               [text]="true"
                               severity="secondary"
-                              (click)="removerDoDeckLocal(item.carta, item.ehComandante)"
+                              (click)="store.removerCarta(item.carta, item.ehComandante)"
                               styleClass="group-hover:text-color-emphasis"
                             ></p-button>
                             <p-button
@@ -319,7 +313,7 @@ import { PreviewCartaComponent } from './preview-carta.component';
                               size="small"
                               [text]="true"
                               severity="danger"
-                              (click)="removerDoDeckLocal(item.carta, item.ehComandante, true)"
+                              (click)="store.removerCarta(item.carta, item.ehComandante, true)"
                               styleClass="group-hover:text-color-emphasis"
                             ></p-button>
                           </div>
@@ -361,33 +355,15 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly decksService = inject(DecksService);
   private readonly cartasService = inject(CartasService);
-  private readonly authService = inject(AuthService);
-  private readonly validadorService = inject(DecksValidadorService);
   private readonly confirmationService = inject(ConfirmationService);
   private readonly messageService = inject(MessageService);
+  readonly store = inject(EditorDeckStore);
   private readonly destroy$ = new Subject<void>();
 
-  deck = signal<Deck | null>(null);
-  deckOriginal = signal<string>('');
-  isNovoDeck = signal(false);
-  salvando = signal(false);
-  validacao = computed(() => this.validadorService.validar(this.deck()));
-  exibirErros = signal(false);
-
-  hasChanges = computed(() => {
-    const d = this.deck();
-    if (!d) return false;
-    if (this.isNovoDeck() && d.estatisticas.totalCartas === 0) {
-      return true;
-    }
-    return JSON.stringify(this.serializarParaLocal(d)) !== this.deckOriginal();
-  });
-
+  // UI Local State (Filtros de busca permanecem no componente)
   buscaControl = new FormControl('');
   resultadosBusca = signal<Carta[]>([]);
   carregandoBusca = signal(false);
-
-  // Filtros de Pesquisa
   filtroTipo = '';
   filtroCores: string[] = [];
   filtroIdentidade = true;
@@ -404,79 +380,17 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
   mouseX = signal(0);
   mouseY = signal(0);
 
-  categorias = computed(() => {
-    const d = this.deck();
-    if (!d) return [];
-
-    const totalGrupo = (grupo: DeckCarta[]) => grupo.reduce((acc, c) => acc + c.quantidade, 0);
-
-    return [
-      {
-        titulo: 'Comandantes',
-        cartas: d.cartas.comandantes,
-        total: totalGrupo(d.cartas.comandantes),
-      },
-      { titulo: 'Criaturas', cartas: d.cartas.criaturas, total: totalGrupo(d.cartas.criaturas) },
-      {
-        titulo: 'Planinautas',
-        cartas: d.cartas.planeswalkers,
-        total: totalGrupo(d.cartas.planeswalkers),
-      },
-      {
-        titulo: 'Mágicas Instantâneas',
-        cartas: d.cartas.instantes,
-        total: totalGrupo(d.cartas.instantes),
-      },
-      { titulo: 'Feitiços', cartas: d.cartas.feiticos, total: totalGrupo(d.cartas.feiticos) },
-      { titulo: 'Artefatos', cartas: d.cartas.artefatos, total: totalGrupo(d.cartas.artefatos) },
-      {
-        titulo: 'Encantamentos',
-        cartas: d.cartas.encantamentos,
-        total: totalGrupo(d.cartas.encantamentos),
-      },
-      { titulo: 'Terrenos', cartas: d.cartas.terrenos, total: totalGrupo(d.cartas.terrenos) },
-      { titulo: 'Outros', cartas: d.cartas.outros, total: totalGrupo(d.cartas.outros) },
-    ];
-  });
-
-  constructor() {
-    effect(() => {
-      const d = this.deck();
-      if (d && this.authService.estaAutenticado()) {
-        const chave = this.gerarChaveCache(d.id, d.nome, d.formato);
-        localStorage.setItem(chave, JSON.stringify(this.serializarParaLocal(d)));
-      }
-    });
-  }
-
-  private gerarChaveCache(id: number, nome?: string, formato?: string): string {
-    if (id > 0) {
-      return `deck_edicao_id_${id}`;
-    }
-    const nomeSanitizado = (nome || 'novo').toLowerCase().replace(/\s+/g, '_');
-    return `deck_edicao_novo_${nomeSanitizado}_${formato || 'pauper'}`;
-  }
-
   ngOnInit() {
     this.route.params.pipe(takeUntil(this.destroy$)).subscribe((params) => {
       const id = params['id'];
       if (id === 'novo') {
-        this.isNovoDeck.set(true);
         this.route.queryParams.pipe(takeUntil(this.destroy$)).subscribe((queryParams) => {
           const nome = queryParams['nome'] ?? 'Novo Deck';
           const formato = (queryParams['formato'] as FormatoDeck) ?? 'pauper';
-
-          const currentDeck = this.deck();
-          const mudouParametros =
-            !!currentDeck && (currentDeck.nome !== nome || currentDeck.formato !== formato);
-
-          if (!currentDeck || mudouParametros) {
-            this.restaurarOuInicializar(0, nome, formato, mudouParametros);
-          }
+          this.store.initializeNovo(nome, formato);
         });
       } else if (id) {
-        this.isNovoDeck.set(false);
-        this.carregarDeck(+id);
+        this.carregarDeckDoServidor(+id);
       }
     });
 
@@ -496,121 +410,10 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
       });
   }
 
-  private serializarParaLocal(d: Deck) {
-    return {
-      nome: d.nome,
-      formato: d.formato,
-      cartas: Object.entries(d.cartas).reduce((acc, [key, val]) => {
-        acc[key] = (val as DeckCarta[]).map((dc) => ({
-          cartaId: dc.carta.id,
-          quantidade: dc.quantidade,
-          ehComandante: dc.ehComandante,
-          carta: dc.carta,
-        }));
-        return acc;
-      }, {} as any),
-    };
-  }
-
-  private restaurarOuInicializar(
-    id: number,
-    nomePadrao?: string,
-    formatoPadrao?: FormatoDeck,
-    ignorarCache = false,
-  ) {
-    const chave = this.gerarChaveCache(id, nomePadrao, formatoPadrao);
-    const salvo = !ignorarCache ? localStorage.getItem(chave) : null;
-
-    if (salvo) {
-      this.confirmationService.confirm({
-        message: 'Existe uma edição não salva para este deck. Deseja restaurar o progresso?',
-        header: 'Restaurar Alterações',
-        icon: 'pi pi-exclamation-triangle',
-        acceptLabel: 'Sim, Restaurar',
-        rejectLabel: 'Não, Começar de Novo',
-        accept: () => {
-          try {
-            const dados = JSON.parse(salvo);
-            const d: Deck = {
-              id: id,
-              nome: dados.nome,
-              formato: dados.formato,
-              usuarioId: 0,
-              cartas: dados.cartas,
-              estatisticas: { totalCartas: this.calcularTotal(dados.cartas), valido: false },
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
-            this.deck.set(d);
-            this.messageService.add({
-              severity: 'info',
-              summary: 'Restaurado',
-              detail: 'O progresso anterior foi carregado.',
-            });
-          } catch (e) {
-            console.error('Erro ao restaurar deck do localStorage', e);
-            if (id === 0) this.inicializarNovoDeck(nomePadrao!, formatoPadrao!);
-          }
-        },
-        reject: () => {
-          localStorage.removeItem(chave);
-          if (id === 0) {
-            this.inicializarNovoDeck(nomePadrao!, formatoPadrao!);
-          } else {
-            this.carregarDeckDoServidor(id);
-          }
-        },
-      });
-      return;
-    }
-
-    if (id === 0) {
-      this.inicializarNovoDeck(nomePadrao!, formatoPadrao!);
-    } else {
-      this.carregarDeckDoServidor(id);
-    }
-  }
-
-  private calcularTotal(cartas: any): number {
-    return Object.values(cartas)
-      .flat()
-      .reduce((acc: number, c: any) => acc + (c.quantidade || 0), 0);
-  }
-
-  private inicializarNovoDeck(nome: string, formato: FormatoDeck) {
-    const novoDeck: Deck = {
-      id: 0,
-      nome,
-      formato,
-      usuarioId: 0,
-      cartas: {
-        comandantes: [],
-        criaturas: [],
-        planeswalkers: [],
-        instantes: [],
-        feiticos: [],
-        artefatos: [],
-        encantamentos: [],
-        terrenos: [],
-        outros: [],
-      },
-      estatisticas: { totalCartas: 0, valido: false },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    this.deck.set(novoDeck);
-    this.deckOriginal.set(JSON.stringify(this.serializarParaLocal(novoDeck)));
-  }
-
-  async carregarDeck(id: number) {
-    this.restaurarOuInicializar(id);
-  }
-
   private async carregarDeckDoServidor(id: number) {
     const d = await this.decksService.obterDeck(id);
     if (d) {
-      this.deckOriginal.set(JSON.stringify(this.serializarParaLocal(d)));
-      this.deck.set(d);
+      this.store.setDeck(d);
     }
   }
 
@@ -619,7 +422,7 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
   }
 
   buscarCartas(termo: string) {
-    const d = this.deck();
+    const d = this.store.deck();
     const termoTipo = this.filtroTipo.trim();
     const temFiltroAtivo =
       termo.trim().length > 0 || termoTipo.length > 0 || this.filtroCores.length > 0;
@@ -637,7 +440,6 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
       colors: this.filtroCores.length > 0 ? this.filtroCores : undefined,
     };
 
-    // Lógica de Identidade de Cor para Commander
     if (d?.formato === 'commander' && this.filtroIdentidade) {
       const comandantes = d.cartas.comandantes || [];
       if (comandantes.length > 0) {
@@ -657,103 +459,12 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
     });
   }
 
-  podeAdicionar(carta: Carta, comoComandante = false): boolean {
-    const d = this.deck();
-    if (!d) return false;
-
-    const limite = this.validadorService.obterLimiteCopias(d.formato, carta);
-    const todasAsCartas: DeckCarta[] = Object.values(d.cartas).flat();
-
-    const itemExistente = todasAsCartas.find(
-      (dc) => dc.carta.oracleId === carta.oracleId && dc.ehComandante === comoComandante,
-    );
-    const quantidadeAtual = itemExistente?.quantidade ?? 0;
-
-    return quantidadeAtual < limite;
-  }
-
-  adicionarAoDeckLocal(carta: Carta, comoComandante = false) {
-    this.deck.update((d) => {
-      if (!d) return null;
-
-      const novaEstrutura = { ...d.cartas };
-      const categoria = this.obterCategoriaCarta(carta, comoComandante);
-      const lista = [...(novaEstrutura as any)[categoria]];
-
-      const index = lista.findIndex(
-        (dc: any) => dc.carta.id === carta.id && dc.ehComandante === comoComandante,
-      );
-
-      if (index >= 0) {
-        lista[index] = { ...lista[index], quantidade: lista[index].quantidade + 1 };
-      } else {
-        lista.push({ carta, quantidade: 1, ehComandante: comoComandante });
-      }
-
-      (novaEstrutura as any)[categoria] = lista;
-
-      const novoDeck = {
-        ...d,
-        cartas: novaEstrutura,
-        estatisticas: { ...d.estatisticas, totalCartas: d.estatisticas.totalCartas + 1 },
-      };
-
-      return novoDeck;
-    });
-  }
-
-  removerDoDeckLocal(carta: Carta, comoComandante = false, tudo = false) {
-    this.deck.update((d) => {
-      if (!d) return null;
-
-      const novaEstrutura = { ...d.cartas };
-      const categoria = this.obterCategoriaCarta(carta, comoComandante);
-      let lista = [...(novaEstrutura as any)[categoria]];
-
-      const index = lista.findIndex(
-        (dc: any) => dc.carta.id === carta.id && dc.ehComandante === comoComandante,
-      );
-      if (index === -1) return d;
-
-      const qtdRemover = tudo ? lista[index].quantidade : 1;
-
-      if (tudo || lista[index].quantidade === 1) {
-        lista = lista.filter((_, i) => i !== index);
-      } else {
-        lista[index] = { ...lista[index], quantidade: lista[index].quantidade - 1 };
-      }
-
-      (novaEstrutura as any)[categoria] = lista;
-
-      return {
-        ...d,
-        cartas: novaEstrutura,
-        estatisticas: { ...d.estatisticas, totalCartas: d.estatisticas.totalCartas - qtdRemover },
-      };
-    });
-  }
-
-  private obterCategoriaCarta(c: Carta, comoComandante: boolean): keyof Deck['cartas'] {
-    if (comoComandante) return 'comandantes';
-    const tl = (c.typeLine || '').toLowerCase();
-    if (tl.includes('planeswalker')) return 'planeswalkers';
-    if (tl.includes('creature')) return 'criaturas';
-    if (tl.includes('instant')) return 'instantes';
-    if (tl.includes('sorcery')) return 'feiticos';
-    if (tl.includes('artifact')) return 'artefatos';
-    if (tl.includes('enchantment')) return 'encantamentos';
-    if (tl.includes('land')) return 'terrenos';
-    return 'outros';
-  }
-
   async salvar() {
-    const d = this.deck();
+    const d = this.store.deck();
     if (!d) return;
 
-    this.salvando.set(true);
+    this.store.salvando.set(true);
     try {
-      let resultado: Deck | null;
-
       const listaSimples: { carta_id: number; quantidade: number; eh_comandante: boolean }[] = [];
       Object.values(d.cartas)
         .flat()
@@ -765,27 +476,24 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
           });
         });
 
-      if (this.isNovoDeck()) {
+      let resultado;
+      if (this.store.isNovoDeck()) {
         resultado = await this.decksService.criarDeckComCartas(d.nome, d.formato, listaSimples);
       } else {
         resultado = await this.decksService.atualizarCartasDeck(d.id, listaSimples);
       }
 
       if (resultado) {
-        const chave = this.gerarChaveCache(d.id, d.nome, d.formato);
-        localStorage.removeItem(chave);
-
-        if (this.isNovoDeck()) {
+        if (this.store.isNovoDeck()) {
           this.router.navigate(['/decks', resultado.id], { replaceUrl: true });
         } else {
-          this.deck.set(resultado);
-          this.deckOriginal.set(JSON.stringify(this.serializarParaLocal(resultado)));
+          this.store.setDeck(resultado);
         }
       }
     } catch (e) {
       console.error('Erro ao salvar deck', e);
     } finally {
-      this.salvando.set(false);
+      this.store.salvando.set(false);
     }
   }
 
