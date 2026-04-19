@@ -1,6 +1,6 @@
 module.exports = {
   "backend/**/*.rb": (files) => {
-    return `cd backend && bundle exec rubocop -A ${files.join(" ")}`;
+    return `bash -c 'cd backend && bundle exec rubocop -A ${files.join(" ")}'`;
   },
   "frontend/src/**/*.{ts,html}": (files) => {
     return `yarn workspace meu-app run lint --fix ${files.join(" ")}`;
