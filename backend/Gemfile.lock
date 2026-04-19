@@ -372,6 +372,9 @@ GEM
     ruby-lsp-rspec (0.1.28)
       ruby-lsp (~> 0.26.0)
     ruby-progressbar (1.13.0)
+    scenic (1.9.0)
+      activerecord (>= 4.0.0)
+      railties (>= 4.0.0)
     securerandom (0.4.1)
     sentry-rails (6.4.1)
       railties (>= 5.2.0)
@@ -468,6 +471,7 @@ DEPENDENCIES
   rubocop-rails-omakase
   ruby-lsp
   ruby-lsp-rspec
+  scenic
   sentry-rails
   sentry-ruby
   shoulda-matchers

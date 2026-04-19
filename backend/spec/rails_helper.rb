@@ -101,4 +101,16 @@ RSpec.configure do |config|
   config.after(:each) do
     DatabaseCleaner.clean
   end
+
+  # Automatiza o refresh das views materializadas nos testes
+  config.before(:each, refresh_views: true) do
+    CartaCanonica.refresh
+  end
+
+  # Refresh para QUALQUER request spec de cartas para garantir paridade
+  config.before(:each, type: :request) do |example|
+    if example.file_path.include?("cartas_spec.rb")
+      CartaCanonica.refresh
+    end
+  end
 end

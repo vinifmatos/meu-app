@@ -27,8 +27,8 @@ export default defineConfig({
   webServer: [
     {
       command: process.env['CI']
-        ? 'cd ../backend && ./bin/setup_e2e_data && RAILS_ENV=test bundle exec rails db:prepare db:seed scryfall:test:importar && RAILS_ENV=test bundle exec rails server -p 3333'
-        : 'cd ../backend && ./bin/setup_e2e_data && RAILS_ENV=test bundle exec rails db:reset db:setup scryfall:test:importar && RAILS_ENV=test bundle exec rails server -p 3333',
+        ? 'cd ../backend && ./bin/setup_e2e_data && RAILS_ENV=test bundle exec rails db:prepare db:seed scryfall:test:importar && RAILS_ENV=test bundle exec rails runner "CartaCanonica.refresh" && RAILS_ENV=test bundle exec rails server -p 3333'
+        : 'cd ../backend && ./bin/setup_e2e_data && RAILS_ENV=test bundle exec rails db:reset db:setup scryfall:test:importar && RAILS_ENV=test bundle exec rails runner "CartaCanonica.refresh" && RAILS_ENV=test bundle exec rails server -p 3333',
       url: 'http://localhost:3333/api/v1/config',
       reuseExistingServer: !process.env['CI'],
       timeout: 30000,

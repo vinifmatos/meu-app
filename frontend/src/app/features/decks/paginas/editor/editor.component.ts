@@ -11,7 +11,7 @@ import {
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Carta } from '@core/interfaces/cartas.interface';
-import { FormatoDeck } from '@core/interfaces/decks.interface';
+import { Deck, FormatoDeck } from '@core/interfaces/decks.interface';
 import { SimbolosPipe } from '@core/pipes/simbolos.pipe';
 import { DecksService } from '@core/servicos/decks.service';
 import { CartasService, FiltrosCarta } from '@features/cartas/servicos/cartas.service';
@@ -154,6 +154,7 @@ import { EditorDeckStore } from '../../servicos/editor-deck.store';
                         [multiple]="true"
                         (ngModelChange)="onFiltroChange()"
                         styleClass="p-selectbutton-sm justify-between flex"
+                        data-test-id="filtro-cores"
                       >
                         <ng-template #item let-item>
                           <div [innerHTML]="'{' + item.value + '}' | simbolos"></div>
@@ -170,6 +171,7 @@ import { EditorDeckStore } from '../../servicos/editor-deck.store';
                         offIcon="pi pi-filter"
                         (ngModelChange)="onFiltroChange()"
                         styleClass="w-full p-button-sm mt-1"
+                        data-test-id="toggle-identidade"
                       ></p-toggleButton>
                     }
                   </div>
@@ -213,6 +215,7 @@ import { EditorDeckStore } from '../../servicos/editor-deck.store';
                             pTooltip="Comandante"
                             (click)="store.adicionarCarta(c, true)"
                             styleClass="group-hover:text-color-emphasis"
+                            data-test-id="btn-adicionar-comandante"
                           ></p-button>
                         }
                         <p-button
@@ -222,6 +225,7 @@ import { EditorDeckStore } from '../../servicos/editor-deck.store';
                           (click)="store.adicionarCarta(c)"
                           [disabled]="!store.podeAdicionar(c)"
                           styleClass="group-hover:text-color-emphasis"
+                          data-test-id="btn-adicionar-carta"
                         ></p-button>
                       </div>
                     </div>
@@ -360,7 +364,7 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
   readonly store = inject(EditorDeckStore);
   private readonly destroy$ = new Subject<void>();
 
-  // UI Local State (Filtros de busca permanecem no componente)
+  // UI Local State
   buscaControl = new FormControl('');
   resultadosBusca = signal<Carta[]>([]);
   carregandoBusca = signal(false);
@@ -387,10 +391,10 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
         this.route.queryParams.pipe(takeUntil(this.destroy$)).subscribe((queryParams) => {
           const nome = queryParams['nome'] ?? 'Novo Deck';
           const formato = (queryParams['formato'] as FormatoDeck) ?? 'pauper';
-          this.store.initializeNovo(nome, formato);
+          this.restaurarOuInicializar(0, nome, formato);
         });
       } else if (id) {
-        this.carregarDeckDoServidor(+id);
+        this.restaurarOuInicializar(+id);
       }
     });
 
@@ -410,11 +414,70 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
       });
   }
 
-  private async carregarDeckDoServidor(id: number) {
-    const d = await this.decksService.obterDeck(id);
-    if (d) {
-      this.store.setDeck(d);
+  private restaurarOuInicializar(id: number, nomePadrao?: string, formatoPadrao?: FormatoDeck) {
+    const chave = this.gerarChaveCache(id, nomePadrao, formatoPadrao);
+    const salvo = localStorage.getItem(chave);
+
+    if (salvo) {
+      this.confirmationService.confirm({
+        message: 'Existe uma edição não salva para este deck. Deseja restaurar o progresso?',
+        header: 'Restaurar Alterações',
+        icon: 'pi pi-exclamation-triangle',
+        acceptLabel: 'Sim, Restaurar',
+        rejectLabel: 'Não, Começar de Novo',
+        accept: () => {
+          try {
+            const dados = JSON.parse(salvo);
+            const d: Deck = {
+              id: id,
+              nome: dados.nome,
+              formato: dados.formato,
+              usuarioId: 0,
+              cartas: dados.cartas,
+              estatisticas: { totalCartas: this.calcularTotal(dados.cartas), valido: false },
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            };
+            this.store.setDeck(d);
+            this.messageService.add({
+              severity: 'info',
+              summary: 'Restaurado',
+              detail: 'O progresso anterior foi carregado.',
+            });
+          } catch (e) {
+            console.error('Erro ao restaurar deck', e);
+            this.inicializarPadrao(id, nomePadrao, formatoPadrao);
+          }
+        },
+        reject: () => {
+          localStorage.removeItem(chave);
+          this.inicializarPadrao(id, nomePadrao, formatoPadrao);
+        },
+      });
+    } else {
+      this.inicializarPadrao(id, nomePadrao, formatoPadrao);
     }
+  }
+
+  private async inicializarPadrao(id: number, nomePadrao?: string, formatoPadrao?: FormatoDeck) {
+    if (id === 0) {
+      this.store.initializeNovo(nomePadrao!, formatoPadrao!);
+    } else {
+      const d = await this.decksService.obterDeck(id);
+      if (d) this.store.setDeck(d);
+    }
+  }
+
+  private calcularTotal(cartas: any): number {
+    return Object.values(cartas)
+      .flat()
+      .reduce((acc: number, c: any) => acc + (c.quantidade || 0), 0);
+  }
+
+  private gerarChaveCache(id: number, nome?: string, formato?: string): string {
+    if (id > 0) return `deck_edicao_id_${id}`;
+    const nomeSanitizado = (nome || 'novo').toLowerCase().replace(/\s+/g, '_');
+    return `deck_edicao_novo_${nomeSanitizado}_${formato || 'pauper'}`;
   }
 
   onFiltroChange() {
@@ -433,7 +496,6 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
     }
 
     this.carregandoBusca.set(true);
-
     const filtros: FiltrosCarta = {
       nome: termo,
       typeLine: termoTipo,
@@ -441,16 +503,11 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
     };
 
     if (d?.formato === 'commander' && this.filtroIdentidade) {
-      const comandantes = d.cartas.comandantes || [];
-      if (comandantes.length > 0) {
-        const identidade: string[] = [];
-        comandantes.forEach((c) => {
-          c.carta.colorIdentity?.forEach((cor) => {
-            if (!identidade.includes(cor)) identidade.push(cor);
-          });
-        });
-        filtros.colorIdentity = identidade;
-      }
+      const identidade = new Set<string>();
+      d.cartas.comandantes.forEach((c) =>
+        c.carta.colorIdentity?.forEach((cor) => identidade.add(cor)),
+      );
+      if (identidade.size) filtros.colorIdentity = Array.from(identidade);
     }
 
     this.cartasService.obterCartas(1, 15, filtros).subscribe((res) => {
@@ -465,16 +522,13 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
 
     this.store.salvando.set(true);
     try {
-      const listaSimples: { carta_id: number; quantidade: number; eh_comandante: boolean }[] = [];
-      Object.values(d.cartas)
+      const listaSimples = Object.values(d.cartas)
         .flat()
-        .forEach((dc: any) => {
-          listaSimples.push({
-            carta_id: dc.carta.id,
-            quantidade: dc.quantidade,
-            eh_comandante: dc.ehComandante,
-          });
-        });
+        .map((dc: any) => ({
+          carta_id: dc.carta.id,
+          quantidade: dc.quantidade,
+          eh_comandante: dc.ehComandante,
+        }));
 
       let resultado;
       if (this.store.isNovoDeck()) {
@@ -484,6 +538,7 @@ export class EditorDeckComponent implements OnInit, OnDestroy {
       }
 
       if (resultado) {
+        localStorage.removeItem(this.gerarChaveCache(d.id, d.nome, d.formato));
         if (this.store.isNovoDeck()) {
           this.router.navigate(['/decks', resultado.id], { replaceUrl: true });
         } else {

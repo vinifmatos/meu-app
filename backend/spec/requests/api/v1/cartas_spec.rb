@@ -1,19 +1,17 @@
 require "rails_helper"
 
-RSpec.describe "Api::V1::Cartas", type: :request do
+RSpec.describe "Api::V1::Cartas", type: :request, refresh_views: true do
   let(:headers) { { "Accept" => "application/json" } }
 
   before do
-    # Limpa cartas e faces para evitar poluição de outros testes
     FaceCarta.delete_all
     DeckCarta.delete_all
     Carta.delete_all
   end
 
   describe "GET /api/v1/cartas" do
-    let!(:cartas) { create_list(:carta, 25) }
-
     before do
+      create_list(:carta, 25)
       CartaCanonica.refresh
     end
 
@@ -73,7 +71,6 @@ RSpec.describe "Api::V1::Cartas", type: :request do
     end
 
     it "ordena as cartas" do
-      # Limpamos as cartas criadas no let! para garantir a ordem exata deste teste
       Carta.delete_all
       create(:carta, name: "Abacaxi")
       create(:carta, name: "Zebra")

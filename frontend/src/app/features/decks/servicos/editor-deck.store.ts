@@ -32,8 +32,15 @@ export class EditorDeckStore {
   readonly hasChanges = computed(() => {
     const d = this.deck();
     if (!d) return false;
-    if (this.isNovoDeck() && d.estatisticas.totalCartas === 0) return true;
-    return JSON.stringify(this.serializarParaLocal(d)) !== this.deckOriginal();
+
+    // Para novos decks, tem mudanças se houver qualquer carta
+    if (this.isNovoDeck()) {
+      return d.estatisticas.totalCartas > 0;
+    }
+
+    // Para decks existentes, compara a estrutura serializada
+    const atual = JSON.stringify(this.serializarParaLocal(d));
+    return atual !== this.deckOriginal();
   });
 
   readonly categorias = computed(() => {
@@ -110,8 +117,9 @@ export class EditorDeckStore {
   }
 
   setDeck(d: Deck) {
+    const serializado = JSON.stringify(this.serializarParaLocal(d));
     this.deck.set(d);
-    this.deckOriginal.set(JSON.stringify(this.serializarParaLocal(d)));
+    this.deckOriginal.set(serializado);
     this.isNovoDeck.set(false);
   }
 
@@ -190,7 +198,7 @@ export class EditorDeckStore {
           cartaId: dc.carta.id,
           quantidade: dc.quantidade,
           ehComandante: dc.ehComandante,
-          carta: dc.carta,
+          // Não incluímos o objeto carta completo na comparação para evitar ruído
         }));
         return acc;
       }, {} as any),
