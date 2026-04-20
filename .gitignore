@@ -1,5 +1,7 @@
 # Ignore all environment files.
 .env*
+!.env.example
+
 
 # System files
 .DS_Store

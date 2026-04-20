@@ -20,7 +20,13 @@ import { PosthogService } from '@core/servicos/posthog.service';
 import { SimbolosService } from '@core/servicos/simbolos.service';
 import { definePreset } from '@primeuix/themes';
 import Aura from '@primeuix/themes/aura';
-import * as Sentry from '@sentry/angular';
+import { WebTracerProvider } from '@opentelemetry/sdk-trace-web';
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { registerInstrumentations } from '@opentelemetry/instrumentation';
+import { getWebAutoInstrumentations } from '@opentelemetry/auto-instrumentations-web';
+import { Resource } from '@opentelemetry/resources';
+import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import { pt_BR } from 'primelocale/js/pt_BR.js';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
@@ -63,21 +69,31 @@ export const appConfig: ApplicationConfig = {
         const config = inject(ConfiguracaoService);
         const simbolos = inject(SimbolosService);
         const posthog = inject(PosthogService);
-        const router = inject(Router);
 
         return async () => {
           await config.carregar();
           await simbolos.carregarSimbolos();
 
           const configVal = config.valor;
-          if (configVal?.sentryDsn) {
-            Sentry.init({
-              dsn: configVal.sentryDsn,
-              integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
-              tracesSampleRate: 1.0,
-              replaysSessionSampleRate: 0.1,
-              replaysOnErrorSampleRate: 1.0,
-              environment: configVal.environment,
+          if (configVal?.otelExporterOtlpEndpoint) {
+            const provider = new WebTracerProvider({
+              resource: new Resource({
+                [ATTR_SERVICE_NAME]: configVal.otelServiceName || 'meu-app-frontend',
+              }),
+            });
+
+            provider.addSpanProcessor(
+              new BatchSpanProcessor(
+                new OTLPTraceExporter({
+                  url: configVal.otelExporterOtlpEndpoint,
+                }),
+              ),
+            );
+
+            provider.register();
+
+            registerInstrumentations({
+              instrumentations: [getWebAutoInstrumentations()],
             });
           }
 
@@ -86,16 +102,7 @@ export const appConfig: ApplicationConfig = {
       },
       multi: true,
     },
-    {
-      provide: ErrorHandler,
-      useValue: Sentry.createErrorHandler({
-        showDialog: false,
-      }),
-    },
-    {
-      provide: Sentry.TraceService,
-      deps: [Router],
-    },
+
     provideAnimationsAsync(),
     providePrimeNG({
       translation: pt_BR,

@@ -22,8 +22,9 @@ gem "mission_control-jobs"
 gem "propshaft"
 
 # Observability
-gem "sentry-ruby"
-gem "sentry-rails"
+gem "opentelemetry-sdk"
+gem "opentelemetry-exporter-otlp"
+gem "opentelemetry-instrumentation-all"
 gem "stackprof"
 
 # Database Views

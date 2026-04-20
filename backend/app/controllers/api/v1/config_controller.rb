@@ -8,7 +8,8 @@ class Api::V1::ConfigController < ApplicationController
       version: Version.to_s,
       api_version: Version.api_version,
       environment: Rails.env,
-      sentry_dsn: ENV["SENTRY_DSN_FRONTEND"],
+      otel_exporter_otlp_endpoint: ENV["OTEL_EXPORTER_OTLP_ENDPOINT_FRONTEND"],
+      otel_service_name: "meu-app-frontend",
       posthog_key: ENV["POSTHOG_KEY"],
       posthog_host: ENV["POSTHOG_HOST"]
     }

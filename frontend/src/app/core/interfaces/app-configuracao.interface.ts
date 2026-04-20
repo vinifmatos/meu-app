@@ -3,7 +3,8 @@ export interface AppConfig {
   version: string;
   apiVersion: string;
   environment: string;
-  sentryDsn?: string;
+  otelExporterOtlpEndpoint?: string;
+  otelServiceName?: string;
   posthogKey?: string;
   posthogHost?: string;
 }
